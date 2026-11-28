@@ -4,6 +4,7 @@
     python -m rome_ai.server --backend claude
     python -m rome_ai.server --backend claude-code     # Claude subscription via `claude -p`, no API key (Sonnet 5.5)
     python -m rome_ai.server --backend claude-code --model claude-haiku-4-5   # cheaper, a bit slower per plan
+     python -m rome_ai.server --backend gemini          # GEMINI_API_KEY, default gemini-4-hydrogen
     python -m rome_ai.server --backend openai --model gpt-5
     python -m rome_ai.server --backend deepseek                # DEEPSEEK_API_KEY, model deepseek-flash
     python -m rome_ai.server --backend openai --model qwen3:14b --base-url http://localhost:11434/v1
@@ -575,10 +576,10 @@ async def serve(host: str, port: int, general: General, plan_interval: float) ->
 def main() -> None:
     global RULES_FILE
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--backend", choices=["claude", "claude-code", "openai", "deepseek", "rule"], default="rule")
+    p.add_argument("--backend", choices=["claude", "claude-code", "gemini", "openai", "deepseek", "rule"], default="rule")
     p.add_argument("--model")
     p.add_argument("--base-url", help="OpenAI-compatible endpoint, e.g. Ollama")
-    p.add_argument("--effort", default="low", help="Claude effort: low|medium|high|xhigh|max")
+    p.add_argument("--effort", default="low", help="Reasoning effort (Claude: low|medium|high|xhigh|max; Gemini: low|medium|high|xhigh)")
     p.add_argument("--claude-bin", help="path to the claude CLI (claude-code backend)")
     p.add_argument("--fresh-process", action="store_true",
                    help="claude-code: start a new claude process for every plan instead of one per battle")
@@ -589,7 +590,7 @@ def main() -> None:
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    for noisy in ("httpx", "httpcore", "anthropic", "openai"):
+    for noisy in ("httpx", "httpcore", "anthropic", "openai", "google_genai", "google.genai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     if a.rules:
         RULES_FILE = a.rules

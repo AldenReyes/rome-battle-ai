@@ -1,12 +1,14 @@
 """The 'general': produces a Plan from the battle state every few seconds.
 
 Backends:
-  claude  - Anthropic API (official SDK, structured output)
-  openai  - any OpenAI-compatible endpoint: ChatGPT, or a local model via
-            Ollama / llama.cpp / vLLM (set --base-url)
+  claude      - Anthropic API (official SDK, structured output)
+  gemini      - Google Gemini API (official google-genai SDK, structured output;
+                default gemini-4-hydrogen)
+  openai      - any OpenAI-compatible endpoint: ChatGPT, or a local model via
+                Ollama / llama.cpp / vLLM (set --base-url)
   claude-code - Claude Code CLI in headless mode (`claude -p`), runs on your
-            Claude subscription login instead of an API key
-  rule    - no LLM; a simple heuristic general for offline testing
+                Claude subscription login instead of an API key
+  rule        - no LLM; a simple heuristic general for offline testing
 """
 
 from __future__ import annotations
@@ -393,6 +395,59 @@ class ClaudeGeneral:
         return response.parsed_output
 
 
+class GeminiGeneral:
+    rules = ""
+    strategy = ""
+    last_usage: dict | None = None
+
+    def __init__(self, model: str = "gemini-4-hydrogen", effort: str = "low", api_key: str | None = None) -> None:
+        from google import genai
+
+        key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not key:
+            raise SystemExit("set GEMINI_API_KEY (or GOOGLE_API_KEY) for the gemini backend")
+        self.client = genai.Client(api_key=key)
+        self.model = model
+        self.effort = effort
+        self.schema = Plan.model_json_schema()
+
+    def describe(self) -> dict:
+        return {"backend": "gemini", "model": self.model, "effort": self.effort}
+
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+        from google.genai import types
+
+        _ensure_briefing(start, state)
+        response = await asyncio.wait_for(
+            self.client.aio.models.generate_content(
+                model=self.model,
+                contents=_user_message(start, state, previous),
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt(self.rules, start.briefing, self.strategy),
+                    response_mime_type="application/json",
+                    response_json_schema=self.schema,
+                    thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel(self.effort)),
+                    max_output_tokens=32768,
+                ),
+            ),
+            timeout=120,
+        )
+        u = getattr(response, "usage_metadata", None)
+        self.last_usage = (
+            {"input": getattr(u, "prompt_token_count", 0) or 0,
+             "cache_read": getattr(u, "cached_content_token_count", 0) or 0,
+             "thoughts": getattr(u, "thoughts_token_count", 0) or 0,
+             "output": getattr(u, "candidates_token_count", 0) or 0}
+            if u is not None else None
+        )
+        text = getattr(response, "text", None)
+        if not text:
+            candidates = getattr(response, "candidates", None) or []
+            finish_reason = getattr(candidates[0], "finish_reason", None) if candidates else None
+            raise RuntimeError(f"no plan from gemini (finish_reason={finish_reason})")
+        return Plan.model_validate_json(text)
+
+
 def _find_claude_cli() -> str:
     import glob
     import shutil
@@ -681,6 +736,8 @@ def make_general(backend: str, model: str | None, base_url: str | None, effort: 
         return ClaudeGeneral(model or "claude-opus-5-5", effort)
     if backend == "claude-code":
         return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin, fresh_process)
+    if backend == "gemini":
+        return GeminiGeneral(model or "gemini-4-hydrogen", effort)
     if backend == "openai":
         if not model:
             raise SystemExit("--model is required for the openai backend (e.g. gpt-5 or qwen3:14b)")

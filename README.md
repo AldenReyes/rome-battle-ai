@@ -85,7 +85,7 @@ This is **work in progress**. It changes from day to day, and plenty of things a
 |---|---|
 | **Game** | *Total War: ROME REMASTERED* **2.0.5** (Steam public branch, build 8081527): the **native Linux version**, or the **Windows version** (`Total War ROME REMASTERED.exe`, SHA-256 `09ef4354...e70a`). Other versions are not supported: the hook checks the game binary and disables itself if it does not match. |
 | **System** | Linux or Windows, Python **3.12+**. Only to build the hook from source: `gcc` and `make` (Linux), MinGW-w64 (the Windows DLL, cross-compiled on Linux) |
-| **A model** | one of: a **Claude** subscription with [Claude Code](https://claude.com/claude-code) installed (default, the best tested); an **Anthropic API** key; any **OpenAI-compatible** API (OpenAI, OpenRouter, a local model in Ollama / LM Studio...); **DeepSeek**. Only Claude has been tested in real battles so far; the others are experimental. |
+| **A model** | one of: a **Claude** subscription with [Claude Code](https://claude.com/claude-code) installed (default, the best tested); an **Anthropic API** key; a **Google Gemini API** key; any **OpenAI-compatible** API (OpenAI, OpenRouter, a local model in Ollama / LM Studio...); **DeepSeek**. Only Claude has been tested in real battles so far; the others are experimental. |
 
 ### Install on Linux
 
@@ -161,16 +161,25 @@ load town battles very slowly or not at all - that happens without the mod too; 
    .venv/bin/python -m rome_ai.server --backend claude-code --model claude-opus-5-5   # stronger, slower
    .venv/bin/python -m rome_ai.server --backend claude-code --model claude-haiku-4-5  # NOT recommended: fast but too weak to command, for testing only
    .venv/bin/python -m rome_ai.server --backend claude --model claude-sonnet-5-5      # Anthropic API (ANTHROPIC_API_KEY)
+   .venv/bin/python -m rome_ai.server --backend gemini --effort low                   # Google Gemini API (GEMINI_API_KEY, default gemini-4-hydrogen)
    .venv/bin/python -m rome_ai.server --backend openai --model gpt-5                  # OPENAI_API_KEY
    .venv/bin/python -m rome_ai.server --backend openai --base-url http://localhost:11434/v1 --model qwen3:14b    # Ollama
    ```
 
-   > **Important - using an API directly (`--backend claude` or `--backend openai`) needs an API key.**
+   > **Important - using an API directly (`--backend claude`, `--backend gemini`, or `--backend openai`) needs an API key.**
    > Set it in the **same terminal, before** starting the server:
    >
    > ```bash
    > export ANTHROPIC_API_KEY=sk-ant-...    # for --backend claude
+   > export GEMINI_API_KEY=AIza...          # for --backend gemini
    > export OPENAI_API_KEY=sk-...           # for --backend openai
+   > ```
+   >
+   > On Windows PowerShell:
+   >
+   > ```powershell
+   > $env:GEMINI_API_KEY = "AIza..."
+   > .venv\Scripts\python -m rome_ai.server --backend gemini --effort low
    > ```
    >
    > Without the key the model never answers and the computer's army is left to the game's own AI.
